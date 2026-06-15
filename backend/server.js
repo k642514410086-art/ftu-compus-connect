@@ -7,6 +7,9 @@ const express = require('express');
 const cors = require('cors');
 const { MongoClient, ObjectId } = require('mongodb');
 
+const ALLOWED_MANUAL_ADD_CRITERIA = ['1.2','1.3','2.1','2.2','3.3','4.1','5.1','5.2'];
+const ALLOWED_MANUAL_DEDUCT_CRITERIA = ['2.1','2.2','3.1','3.3','4.1'];
+
 const app = express();
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json());
@@ -457,6 +460,14 @@ app.post('/api/score_transactions', async (req, res) => {
     const criterion = await resolveCriterionObjectId(criterion_id);
     if (!criterion) return res.status(400).json({ error: 'Criterion not found' });
 
+    const numericPoints = Number(points);
+    if (Number.isNaN(numericPoints)) return res.status(400).json({ error: 'Points must be a number' });
+    if (numericPoints === 0) return res.status(400).json({ error: 'Points cannot be zero' });
+    if (numericPoints > 0 && !ALLOWED_MANUAL_ADD_CRITERIA.includes(criterion.code)) return res.status(400).json({ error: 'Positive manual points not allowed for this criterion' });
+    if (numericPoints < 0 && !ALLOWED_MANUAL_DEDUCT_CRITERIA.includes(criterion.code)) return res.status(400).json({ error: 'Point deduction not allowed for this criterion' });
+    if (numericPoints < 0 && !note) return res.status(400).json({ error: 'Note is required for point deductions' });
+    if (Math.abs(numericPoints) > Number(criterion.max_score)) return res.status(400).json({ error: 'Points exceed the criterion maximum' });
+
     let sourceIdVal = null;
     if (source_id) {
       try {
@@ -474,7 +485,7 @@ app.post('/api/score_transactions', async (req, res) => {
       student_id: student._id,
       student_email: student.email,
       criterion_id: criterion._id,
-      points: Number(points),
+      points: numericPoints,
       source_type: source_type || 'manual',
       source_id: sourceIdVal,
       note: note || '',

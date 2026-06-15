@@ -120,6 +120,8 @@
         { id: 501, category_id: 5, code: "5.1", name: "Công tác cán bộ", max_score: 10, input_type: "manual" },
         { id: 502, category_id: 5, code: "5.2", name: "Thành tích đặc biệt", max_score: 10, input_type: "manual" }
       ],
+      ADD_MANUAL_CRITERION_IDS: [102, 103, 201, 202, 303, 401, 501, 502],
+      DEDUCT_CRITERION_IDS: [201, 202, 301, 303, 401],
       events: [
         { id: "ev1", title: "Workshop AI trong Kinh doanh Quốc tế", description: "Khám phá ứng dụng trí tuệ nhân tạo trong thương mại quốc tế. Diễn giả từ Google và các doanh nghiệp FDI.", location: "Hội trường A, FTU Hà Nội", event_date: "2026-06-20T09:00", registration_deadline: "2026-06-20T08:00", criterion_id: 301, score_awarded: 2, capacity: 150, created_by: "admin" },
         { id: "ev2", title: "Hội thảo Nghiên cứu Khoa học Sinh viên 2026", description: "Cơ hội trình bày nghiên cứu và trao đổi với giảng viên. Cộng điểm nghiên cứu khoa học.", location: "Phòng hội thảo B2.05", event_date: "2026-06-27T14:00", registration_deadline: "2026-06-27T12:00", criterion_id: 101, score_awarded: 3, capacity: 50, created_by: "admin" },
@@ -509,8 +511,11 @@
       rows.forEach(t => byCriterion[t.criterion_id] += t.points);
       const groups = DB.conduct_categories.map(cat => {
         const criteria = DB.conduct_criteria.filter(c => c.category_id === cat.id);
-        const raw = criteria.reduce((sum, c) => sum + Math.min(Math.max(byCriterion[c.id] || 0, 0), c.max_score), 0);
-        return { ...cat, score: Math.min(raw, cat.max_score) };
+        const raw = criteria.reduce((sum, c) => {
+          const value = byCriterion[c.id] || 0;
+          return sum + Math.max(Math.min(value, c.max_score), -Number(c.max_score));
+        }, 0);
+        return { ...cat, score: Math.min(Math.max(raw, 0), cat.max_score) };
       });
       return { groups, total: groups.reduce((s, g) => s + g.score, 0), byCriterion };
     }
@@ -518,8 +523,21 @@
     function dashboard() {
       const s = scoresFor(currentUser.id);
       const [rank, rankClass] = scoreRank(s.total);
-      const weakest = [...s.groups].sort((a,b) => (b.max_score-b.score) - (a.max_score-a.score))[0];
-      const suggested = state.events.filter(e => categoryByCriterion(e.criterion_id).id === weakest.id).slice(0, 3);
+      // Find groups where the student has zero points
+      const zeroGroups = s.groups.filter(g => Number(g.score) === 0);
+      // Suggest events from those groups; prefer events the student has not registered for
+      let suggested = [];
+      if (zeroGroups.length) {
+        const groupIds = zeroGroups.map(g => g.id);
+        suggested = state.events.filter(e => groupIds.includes(categoryByCriterion(e.criterion_id).id) && registrationStatus(e.id) === 'open' && (!e.registration_deadline || new Date() <= new Date(e.registration_deadline)));
+      }
+      // Fallback to weakest group if no zero-point groups or no available events
+      if (!suggested.length) {
+        const weakest = [...s.groups].sort((a,b) => (b.max_score-b.score) - (a.max_score-a.score))[0];
+        suggested = state.events.filter(e => categoryByCriterion(e.criterion_id).id === weakest.id && registrationStatus(e.id) === 'open' && (!e.registration_deadline || new Date() <= new Date(e.registration_deadline)));
+      }
+      suggested = suggested.slice(0, 6);
+
       const upcoming = registrationsFor(currentUser.id).filter(r => r.status !== "cancelled").map(r => eventById(r.event_id)).filter(Boolean).sort((a,b) => new Date(a.event_date)-new Date(b.event_date)).slice(0,3);
       $("content").innerHTML = `
         <section class="grid lg:grid-cols-[1.1fr_.9fr] gap-6">
@@ -540,7 +558,7 @@
         <h3 class="mt-8 mb-4 text-xl font-bold">Điểm theo nhóm</h3>
         <section class="grid sm:grid-cols-2 xl:grid-cols-5 gap-4">${s.groups.map(scoreCard).join("")}</section>
         <h3 class="mt-8 mb-4 text-xl font-bold">Hoạt động phù hợp với bạn</h3>
-        <section class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">${suggested.map(eventCard).join("")}</section>`;
+        <section class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">${suggested.length ? suggested.map(eventCard).join("") : empty('Không tìm thấy hoạt động phù hợp. Hãy kiểm tra lại sau.')}</section>`;
     }
 
     function scoreCard(g) {
@@ -732,9 +750,82 @@
             ${profileRow("Đánh giá xếp loại", `<span class="badge ${rankClass}">${rank}</span>`)}
             ${profileRow("Ngày tham gia hệ thống", currentUser.created_at)}
           </div>
+          <div class="card p-6 mt-6">
+            <h3 class="text-xl font-bold">Nhập điểm tự báo</h3>
+            <p class="text-sm text-gray-500 mt-1">Chọn tiêu chí phù hợp. Nhập điểm dương để cộng hoặc chọn trừ điểm nếu vi phạm.</p>
+            <form onsubmit="submitManualScore(event)" class="mt-5 space-y-4">
+              <div class="grid sm:grid-cols-2 gap-4">
+                <label class="block text-sm font-semibold">Tiêu chí<select id="manualCriterion" class="input mt-1" required>${manualCriterionOptions('add')}</select></label>
+                <label class="block text-sm font-semibold">Loại giao dịch<select id="manualType" onchange="renderManualCriterionOptions()" class="input mt-1"><option value="add">Cộng điểm</option><option value="subtract">Trừ điểm</option></select></label>
+              </div>
+              <label class="block text-sm font-semibold">Số điểm<input id="manualPoints" class="input mt-1" required type="number" step="0.5" placeholder="Nhập số điểm"></label>
+              <label class="block text-sm font-semibold">Ghi chú<textarea id="manualNote" class="input mt-1 min-h-24" placeholder="Ví dụ: Điểm trung bình học kỳ / Nội dung vi phạm"></textarea></label>
+              <div class="flex gap-3 flex-wrap"><button class="btn btn-primary">Gửi điểm</button><button type="button" onclick="resetManualScoreForm()" class="btn btn-secondary">Làm lại</button></div>
+            </form>
+          </div>
         </section>`;
     }
     function profileRow(label, value) { return `<div class="card p-5"><div class="text-sm text-gray-500">${label}</div><div class="font-bold mt-1">${value}</div></div>`; }
+
+    function resetManualScoreForm() {
+      $("manualType").value = 'add';
+      $("manualPoints").value = '';
+      $("manualNote").value = '';
+      renderManualCriterionOptions();
+    }
+
+    function manualCriterionOptions(type) {
+      const ids = type === 'subtract' ? DB.DEDUCT_CRITERION_IDS : DB.ADD_MANUAL_CRITERION_IDS;
+      return DB.conduct_criteria
+        .filter(c => ids.includes(c.id))
+        .map(c => `<option value="${c.id}">${c.code} — ${c.name} (${c.max_score} điểm)</option>`)
+        .join("");
+    }
+
+    function renderManualCriterionOptions() {
+      const type = $("manualType").value;
+      const select = $("manualCriterion");
+      if (!select) return;
+      select.innerHTML = manualCriterionOptions(type);
+    }
+
+    async function submitManualScore(e) {
+      e.preventDefault();
+      const criterion_id = Number($("manualCriterion").value);
+      const type = $("manualType").value;
+      let points = Number($("manualPoints").value);
+      const note = $("manualNote").value.trim();
+      if (Number.isNaN(points) || points === 0) return toast('Vui lòng nhập số điểm hợp lệ.', 'error');
+      if (type === 'subtract') points = -Math.abs(points);
+      if (points < 0 && !note) return toast('Ghi chú bắt buộc khi trừ điểm.', 'error');
+      const criterion = DB.conduct_criteria.find(c => c.id === criterion_id);
+      if (!criterion) return toast('Tiêu chí không hợp lệ.', 'error');
+      const maxPoints = Number(criterion.max_score);
+      if (Math.abs(points) > maxPoints) return toast(`Giá trị không được vượt quá ${maxPoints} điểm cho tiêu chí này.`, 'error');
+      try {
+        if (backendReady) {
+          await backendFetch('/score_transactions', {
+            method: 'POST',
+            body: JSON.stringify({ student_id: currentUser.id, criterion_id, points, note })
+          });
+        }
+        state.score_transactions.push({
+          id: uid(),
+          student_id: currentUser.id,
+          criterion_id,
+          points,
+          source_type: 'manual',
+          source_id: null,
+          note,
+          created_at: new Date().toISOString()
+        });
+        await loadStudentData(currentUser.id);
+        toast(`Đã ghi ${points > 0 ? 'cộng' : 'trừ'} điểm thành công.`);
+        resetManualScoreForm();
+      } catch (error) {
+        toast(error.message.replace(/\n/g, ' ') || 'Ghi điểm thất bại.', 'error');
+      }
+    }
 
     function schedule() {
       const registered = registrationsFor(currentUser.id).filter(r => r.status !== "cancelled").map(r => eventById(r.event_id)).filter(Boolean).sort((a,b) => new Date(a.event_date)-new Date(b.event_date));
