@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FTU Campus Connect</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    :root {
+      --primary: #C8102E;
+      --primary-dark: #A3001B;
+      --primary-light: #FDECEA;
+      --bg: #F8F9FA;
+      --surface: #FFFFFF;
+      --border: #E5E7EB;
+      --text: #1A1A1A;
+      --muted: #6B7280;
+      --success: #16A34A;
+      --warning: #D97706;
+      --error: #DC2626;
+      --group-1: #2563EB;
+      --group-2: #7C3AED;
+      --group-3: #C8102E;
+      --group-4: #0891B2;
+      --group-5: #D97706;
+    }
+    * { box-sizing: border-box; }
+    body { font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg); color: var(--text); }
+    button, input, select, textarea { font: inherit; }
+    .btn { min-height: 44px; border-radius: 8px; padding: 10px 16px; font-weight: 600; transition: .15s ease; }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-secondary { background: white; color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: #F9FAFB; }
+    .btn-danger { background: white; color: var(--error); border: 1px solid #FCA5A5; }
+    .btn-ghost { color: var(--muted); }
+    .input { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 11px 12px; min-height: 44px; background: white; outline: none; }
+    .input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(200,16,46,.1); }
+    .card { background: white; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,.06); }
+    .nav-active { background: var(--primary-light); color: var(--primary); font-weight: 700; }
+    .badge { border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+    .toast { animation: slideIn .2s ease; }
+    @keyframes slideIn { from { transform: translateX(24px); opacity: 0 } to { transform: translateX(0); opacity: 1 } }
+    @media (max-width: 767px) {
+      #sidebar { display: none; }
+      #appShell { padding-bottom: 76px; }
+      #bottomNav { display: grid; }
+      .desktop-only { display: none !important; }
+    }
+    @media (min-width: 768px) { #bottomNav { display: none; } }
+  </style>
+</head>
+<body>
+  <div id="toastHost" class="fixed top-4 right-4 z-[80] space-y-2"></div>
+
+  <main id="publicView" class="min-h-screen"></main>
+
+  <main id="appView" class="hidden min-h-screen">
+    <div id="appShell" class="flex min-h-screen">
+      <aside id="sidebar" class="w-64 shrink-0 bg-white border-r border-gray-200 fixed inset-y-0 left-0 z-20">
+        <div class="h-full flex flex-col">
+          <div class="p-5 border-b border-gray-200 flex items-center gap-3">
+            <div class="w-11 h-11 rounded-lg bg-[#C8102E] text-white flex items-center justify-center font-extrabold">FTU</div>
+            <div>
+              <div class="font-extrabold leading-5">Campus Connect</div>
+              <div class="text-xs text-gray-500">Đại học Ngoại thương</div>
+            </div>
+          </div>
+          <nav id="sideNav" class="flex-1 p-4 space-y-1"></nav>
+          <div id="sideUser" class="p-4 border-t border-gray-200"></div>
+        </div>
+      </aside>
+      <section class="flex-1 md:ml-64">
+        <header class="sticky top-0 z-10 h-16 bg-white/95 border-b border-gray-200 px-4 md:px-8 flex items-center justify-between">
+          <div>
+            <h1 id="pageTitle" class="text-xl md:text-2xl font-bold">Dashboard</h1>
+            <p id="pageSubtitle" class="text-xs text-gray-500 hidden md:block">FTU Campus Connect</p>
+          </div>
+          <button onclick="logout()" class="btn btn-secondary !min-h-10 !py-2 flex items-center gap-2"><i class="fa-solid fa-right-from-bracket"></i><span class="desktop-only">Đăng xuất</span></button>
+        </header>
+        <div id="content" class="p-4 md:p-8 max-w-7xl mx-auto"></div>
+      </section>
+    </div>
+    <nav id="bottomNav" class="fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-gray-200 grid-cols-5"></nav>
+  </main>
+
+  <div id="modal" class="hidden fixed inset-0 z-50 bg-black/55 items-center justify-center p-4">
+    <div class="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] overflow-auto">
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <script>
+    const ADMIN_LOGIN = { username: "adminftu", password: "toiyeukinhtequocte" };
+    const todayISO = "2026-06-13";
+    const API_BASE = window.location.protocol === 'file:' ? 'http://localhost:3000/api' : window.location.origin + '/api';
+    let backendReady = false;
+
+    const DB = {
+      conduct_categories: [
+        { id: 1, code: "1", name: "Học tập", max_score: 20, color: "#2563EB" },
+        { id: 2, code: "2", name: "Chấp hành nội quy", max_score: 25, color: "#7C3AED" },
+        { id: 3, code: "3", name: "Chính trị - xã hội", max_score: 20, color: "#C8102E" },
+        { id: 4, code: "4", name: "Ý thức công dân", max_score: 25, color: "#0891B2" },
+        { id: 5, code: "5", name: "Thành tích & cán bộ", max_score: 10, color: "#D97706" }
+      ],
+      conduct_criteria: [
+        { id: 101, category_id: 1, code: "1.1", name: "Nghiên cứu khoa học và học thuật", max_score: 10, input_type: "activity" },
+        { id: 102, category_id: 1, code: "1.2", name: "Vượt khó học tập", max_score: 2, input_type: "manual" },
+        { id: 103, category_id: 1, code: "1.3", name: "Kết quả học tập", max_score: 10, input_type: "manual" },
+        { id: 201, category_id: 2, code: "2.1", name: "Chấp hành quy định", max_score: 10, input_type: "manual" },
+        { id: 202, category_id: 2, code: "2.2", name: "Chấp hành nội quy", max_score: 15, input_type: "manual" },
+        { id: 301, category_id: 3, code: "3.1", name: "Văn hóa - xã hội - thể thao", max_score: 10, input_type: "activity" },
+        { id: 302, category_id: 3, code: "3.2", name: "Tình nguyện", max_score: 5, input_type: "activity" },
+        { id: 303, category_id: 3, code: "3.3", name: "Phòng chống tệ nạn", max_score: 5, input_type: "activity" },
+        { id: 401, category_id: 4, code: "4.1", name: "Sinh hoạt công dân", max_score: 15, input_type: "activity" },
+        { id: 402, category_id: 4, code: "4.2", name: "Hoạt động xã hội được ghi nhận", max_score: 10, input_type: "activity" },
+        { id: 501, category_id: 5, code: "5.1", name: "Công tác cán bộ", max_score: 10, input_type: "manual" },
+        { id: 502, category_id: 5, code: "5.2", name: "Thành tích đặc biệt", max_score: 10, input_type: "manual" }
+      ],
+      events: [
+        { id: "ev1", title: "Workshop AI trong Kinh doanh Quốc tế", description: "Khám phá ứng dụng trí tuệ nhân tạo trong thương mại quốc tế. Diễn giả từ Google và các doanh nghiệp FDI.", location: "Hội trường A, FTU Hà Nội", event_date: "2026-06-20T09:00", registration_deadline: "2026-06-20T08:00", criterion_id: 301, score_awarded: 2, capacity: 150, created_by: "admin" },
+        { id: "ev2", title: "Hội thảo Nghiên cứu Khoa học Sinh viên 2026", description: "Cơ hội trình bày nghiên cứu và trao đổi với giảng viên. Cộng điểm nghiên cứu khoa học.", location: "Phòng hội thảo B2.05", event_date: "2026-06-27T14:00", registration_deadline: "2026-06-27T12:00", criterion_id: 101, score_awarded: 3, capacity: 50, created_by: "admin" },
+        { id: "ev3", title: "Hiến máu nhân đạo đợt 2/2026", description: "Chương trình hiến máu nhân đạo định kỳ. Mỗi lần tham gia được cộng điểm tình nguyện.", location: "Sân trung tâm FTU", event_date: "2026-06-16T07:30", registration_deadline: "2026-06-16T06:30", criterion_id: 302, score_awarded: 3, capacity: 200, created_by: "admin" },
+        { id: "ev4", title: "Sinh hoạt công dân đầu năm học 2026-2027", description: "Buổi sinh hoạt công dân bắt buộc cho sinh viên năm 2 và năm 3. Điểm danh có mặt.", location: "Hội trường lớn, Tòa nhà C", event_date: "2026-06-13T14:00", registration_deadline: "2026-06-13T12:00", criterion_id: 401, score_awarded: 5, capacity: 500, created_by: "admin" },
+        { id: "ev5", title: "Cuộc thi Tìm hiểu Lịch sử Đảng", description: "Thi trực tuyến tìm hiểu lịch sử Đảng Cộng sản Việt Nam nhân dịp kỷ niệm.", location: "Thi trực tuyến", event_date: "2026-06-23T19:30", registration_deadline: "2026-06-23T18:30", criterion_id: 402, score_awarded: 2, capacity: null, created_by: "admin" },
+        { id: "ev6", title: "Ngày hội Văn hóa các Dân tộc Việt Nam", description: "Tham gia biểu diễn văn hóa, nghệ thuật dân gian. Cộng điểm văn hóa - xã hội.", location: "Khuôn viên FTU", event_date: "2026-07-04T08:00", registration_deadline: "2026-07-04T06:00", criterion_id: 301, score_awarded: 2, capacity: 300, created_by: "admin" }
+      ],
+      event_registrations: [],
+      score_transactions: [],
+      forum_posts: []
+    };
+
+    const seedStudent = {
+      id: "sv-demo",
+      full_name: "Nguyễn Văn An",
+      student_id: "2201001001",
+      email: "sv001@ftu.edu.vn",
+      password: "Student@123456",
+      role: "student",
+      created_at: "2026-06-01"
+    };
+
+    const $ = (id) => document.getElementById(id);
+    let state = {
+      profiles: [],
+      events: DB.events,
+      event_registrations: [],
+      score_transactions: [],
+      forum_posts: [],
+      commentDrafts: {}
+    };
+    let currentUser = null;
+    let currentPage = "home";
+    let forumPollInterval = null;
+    let forumInputFocused = false;
+
+    function uid() { return Math.random().toString(36).slice(2) + Date.now().toString(36); }
+    function formatDateTime(value) { return new Date(value).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); }
+
+    async function backendFetch(path, options = {}) {
+      const res = await fetch(API_BASE + path, {
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        ...options
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(text || 'Backend request failed');
+      }
+      return res.json();
+    }
+
+    function criterionCodeFromNumeric(id) {
+      const value = String(id);
+      if (value.length < 2) return value;
+      return `${value.slice(0, value.length - 1)}.${value.slice(value.length - 1)}`;
+    }
+
+    async function bootstrapBackend() {
+      try {
+        const payload = await backendFetch('/bootstrap');
+        if (!payload) return;
+        DB.conduct_categories = payload.conduct_categories;
+        DB.conduct_criteria = payload.conduct_criteria;
+        state.events = payload.events || state.events;
+        backendReady = true;
+        console.log('Backend bootstrap loaded.');
+        await restoreSession();
+      } catch (err) {
+        console.warn('Backend unavailable:', err.message);
+      }
+    }
+
+    function saveSession(user) {
+      try {
+        localStorage.setItem('campus_connect_session', JSON.stringify(user));
+      } catch (err) {
+        console.warn('Unable to save session locally:', err.message);
+      }
+    }
+
+    function clearSavedSession() {
+      try {
+        localStorage.removeItem('campus_connect_session');
+      } catch (err) {
+        console.warn('Unable to clear local session:', err.message);
+      }
+    }
+
+    async function restoreSession() {
+      const stored = (() => {
+        try {
+          return JSON.parse(localStorage.getItem('campus_connect_session') || 'null');
+        } catch (_err) {
+          return null;
+        }
+      })();
+
+      let user = null;
+      try {
+        user = await backendFetch('/auth/me');
+      } catch (err) {
+        if (stored) user = stored;
+      }
+
+      if (user) {
+        currentUser = user;
+        saveSession(currentUser);
+        if (currentUser.role === 'admin') {
+          await loadAdminData();
+          enterApp('admin-data');
+        } else {
+          await loadStudentData(currentUser.id);
+          enterApp('dashboard');
+        }
+        return;
+      }
+
+      if (document.cookie.split(';').map(c => c.trim()).some(c => c.startsWith('campus_connect_admin='))) {
+        currentUser = { id: 'admin', full_name: 'Admin FTU', student_id: 'ADMIN', email: 'adminftu', role: 'admin' };
+        saveSession(currentUser);
+        await loadAdminData();
+        enterApp('admin-data');
+      }
+    }
+
+    async function loadStudentData(studentId) {
+      if (!backendReady) return;
+      const [registrations, scoreTransactions, forumPosts, profiles, events] = await Promise.all([
+        backendFetch(`/registrations?student_id=${studentId}`),
+        backendFetch(`/score_transactions?student_id=${studentId}`),
+        backendFetch('/forum_posts'),
+        backendFetch('/profiles'),
+        backendFetch('/events')
+      ]);
+      state.event_registrations = registrations;
+      state.score_transactions = scoreTransactions;
+      state.forum_posts = forumPosts;
+      state.events = events;
+      state.profiles = profiles;
+    }
+
+    async function loadAdminData() {
+      if (!backendReady) return;
+      const [registrations, profiles, forumPosts, events] = await Promise.all([
+        backendFetch('/registrations'),
+        backendFetch('/profiles'),
+        backendFetch('/forum_posts'),
+        backendFetch('/events')
+      ]);
+      state.event_registrations = registrations;
+      state.profiles = profiles;
+      state.forum_posts = forumPosts;
+      state.events = events;
+    }
+
+    function dateOnly(value) { return new Date(value).toISOString().slice(0, 10); }
+    function criterion(id) { return DB.conduct_criteria.find(c => c.id == id); }
+    function categoryByCriterion(id) { return DB.conduct_categories.find(cat => cat.id === criterion(id).category_id); }
+    function eventById(id) { return state.events.find(e => e.id === id); }
+    function profileById(id) { return state.profiles.find(p => p.id === id); }
+    function escapeHtml(value) { return String(value || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+    function initials(name) { return name.split(" ").map(x => x[0]).slice(-3).join("").toUpperCase(); }
+    function scoreRank(total) {
+      if (total >= 90) return ["Xuất sắc", "bg-amber-50 text-amber-700"];
+      if (total >= 80) return ["Tốt", "bg-green-50 text-green-700"];
+      if (total >= 70) return ["Khá", "bg-blue-50 text-blue-700"];
+      if (total >= 60) return ["Trung bình", "bg-gray-100 text-gray-700"];
+      return ["Yếu", "bg-red-50 text-red-700"];
+    }
+
+    function toast(message, type = "success") {
+      const colors = { success: "border-green-600 bg-green-50 text-green-900", error: "border-red-600 bg-red-50 text-red-900", info: "border-blue-600 bg-blue-50 text-blue-900" };
+      const icon = { success: "fa-circle-check", error: "fa-circle-exclamation", info: "fa-circle-info" }[type];
+      const el = document.createElement("div");
+      el.className = `toast min-w-72 max-w-sm border-l-4 p-4 rounded-lg shadow-lg ${colors[type]}`;
+      el.innerHTML = `<div class="flex gap-3"><i class="fa-solid ${icon} mt-1"></i><div class="font-medium">${message}</div></div>`;
+      $("toastHost").appendChild(el);
+      setTimeout(() => el.remove(), 3000);
+    }
+
+    function renderPublic(mode = "home") {
+      currentUser = null;
+      $("appView").classList.add("hidden");
+      $("publicView").classList.remove("hidden");
+      $("publicView").innerHTML = `
+        <header class="h-16 bg-white border-b border-gray-200 px-4 md:px-8 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-[#C8102E] rounded-lg text-white font-extrabold flex items-center justify-center">FTU</div>
+            <div class="font-extrabold">Campus Connect</div>
+          </div>
+          <button onclick="renderPublic('admin')" class="btn btn-secondary !min-h-10 !py-2"><i class="fa-solid fa-shield-halved mr-2"></i>Admin</button>
+        </header>
+        <section class="max-w-6xl mx-auto px-4 py-10 md:py-16 grid lg:grid-cols-[1.05fr_.95fr] gap-8 items-start">
+          <div class="pt-4">
+            <span class="badge bg-red-50 text-[#C8102E]">FTU red-white MVP</span>
+            <h1 class="mt-5 text-4xl md:text-5xl font-extrabold leading-tight">FTU Campus Connect</h1>
+            <p class="mt-4 text-lg text-gray-600 max-w-2xl">Theo dõi điểm rèn luyện, đăng ký hoạt động, xem lịch và trao đổi câu hỏi trong một prototype gọn, đúng database đã có.</p>
+            <div class="mt-8 flex flex-wrap gap-3">
+              <button onclick="renderPublic('register')" class="btn btn-primary"><i class="fa-solid fa-user-plus mr-2"></i>Đăng ký tài khoản</button>
+              <button onclick="renderPublic('login')" class="btn btn-secondary"><i class="fa-solid fa-right-to-bracket mr-2"></i>Đăng nhập</button>
+            </div>
+            <div class="mt-10 grid sm:grid-cols-3 gap-4">
+              ${feature("fa-chart-simple", "Theo dõi điểm", "Tổng hợp theo 5 nhóm tiêu chí.")}
+              ${feature("fa-calendar-check", "Hoạt động", "Đăng ký và check-in nhận điểm.")}
+              ${feature("fa-comments", "Diễn đàn", "Hỏi đáp có tùy chọn ẩn danh.")}
+            </div>
+          </div>
+          <div class="card p-6">${authPanel(mode)}</div>
+        </section>`;
+    }
+
+    function feature(icon, title, text) {
+      return `<div class="card p-5"><i class="fa-solid ${icon} text-[#C8102E] text-2xl"></i><h3 class="font-bold mt-3">${title}</h3><p class="text-sm text-gray-500 mt-1">${text}</p></div>`;
+    }
+
+    function authPanel(mode) {
+      if (mode === "register") return `
+        <h2 class="text-2xl font-bold">Đăng ký tài khoản sinh viên</h2>
+        <p class="text-sm text-gray-500 mt-1">Mỗi sinh viên dùng một tài khoản riêng.</p>
+        <form onsubmit="registerStudent(event)" class="mt-6 space-y-4">
+          <label class="block text-sm font-semibold">Họ và tên<input id="regName" class="input mt-1" required placeholder="Nguyễn Văn An"></label>
+          <label class="block text-sm font-semibold">Mã số sinh viên<input id="regStudentId" class="input mt-1" required pattern="\\d{10}" placeholder="2514410069"></label>
+          <label class="block text-sm font-semibold">Email<input id="regEmail" class="input mt-1" required type="email" placeholder="2214526673@ftu.edu.vn"></label>
+          <label class="block text-sm font-semibold">Mật khẩu<input id="regPassword" class="input mt-1" required minlength="8" type="password"></label>
+          <label class="block text-sm font-semibold">Nhập lại mật khẩu<input id="regConfirm" class="input mt-1" required minlength="8" type="password"></label>
+          <div id="regError" class="hidden text-sm text-red-700 bg-red-50 border border-red-100 rounded-lg p-3"></div>
+          <button class="btn btn-primary w-full">Tạo tài khoản</button>
+          <button type="button" onclick="renderPublic('login')" class="btn btn-ghost w-full">Đã có tài khoản? Đăng nhập</button>
+        </form>`;
+      if (mode === "admin") return `
+        <h2 class="text-2xl font-bold">Đăng nhập Admin</h2>
+        <p class="text-sm text-gray-500 mt-1">Tài khoản quản trị sự kiện và dữ liệu sinh viên.</p>
+        <form onsubmit="loginAdmin(event)" class="mt-6 space-y-4">
+          <label class="block text-sm font-semibold">Tên đăng nhập<input id="adminUsername" class="input mt-1" required placeholder="adminftu"></label>
+          <label class="block text-sm font-semibold">Mật khẩu<input id="adminPassword" class="input mt-1" required type="password"></label>
+          <div id="adminError" class="hidden text-sm text-red-700 bg-red-50 border border-red-100 rounded-lg p-3"></div>
+          <button class="btn btn-primary w-full">Vào trang admin</button>
+          <button type="button" onclick="renderPublic('login')" class="btn btn-secondary w-full">Đăng nhập sinh viên</button>
+        </form>`;
+      return `
+        <h2 class="text-2xl font-bold">Đăng nhập sinh viên</h2>
+        <p class="text-sm text-gray-500 mt-1">Dùng email và mật khẩu đã đăng ký.</p>
+        <form onsubmit="loginStudent(event)" class="mt-6 space-y-4">
+          <label class="block text-sm font-semibold">Email<input id="loginEmail" class="input mt-1" required type="email" placeholder="sv001@ftu.edu.vn"></label>
+          <label class="block text-sm font-semibold">Mật khẩu<input id="loginPassword" class="input mt-1" required type="password" placeholder="Student@123456"></label>
+          <div id="loginError" class="hidden text-sm text-red-700 bg-red-50 border border-red-100 rounded-lg p-3"></div>
+          <button class="btn btn-primary w-full">Đăng nhập</button>
+          <button type="button" onclick="renderPublic('register')" class="btn btn-secondary w-full">Chưa có tài khoản? Đăng ký</button>
+        </form>`;
+    }
+
+    async function registerStudent(e) {
+      e.preventDefault();
+      const full_name = $("regName").value.trim();
+      const student_id = $("regStudentId").value.trim();
+      const email = $("regEmail").value.trim().toLowerCase();
+      const password = $("regPassword").value;
+      const confirm = $("regConfirm").value;
+      const err = $("regError");
+      if (password !== confirm) return showError(err, "Sai mật khẩu nhập lại. Vui lòng nhập y nguyên phần mật khẩu.");
+      try {
+        const user = await backendFetch('/auth/register', { method: 'POST', body: JSON.stringify({ full_name, student_id, email, password }) });
+        currentUser = user;
+        saveSession(currentUser);
+        await loadStudentData(currentUser.id);
+        toast("Đăng ký thành công. Chào mừng bạn đến FTU Campus Connect!");
+        enterApp("dashboard");
+      } catch (error) {
+        showError(err, error.message.replace(/\n/g, ' ') || 'Đăng ký thất bại.');
+      }
+    }
+
+    async function loginStudent(e) {
+      e.preventDefault();
+      const email = $("loginEmail").value.trim().toLowerCase();
+      const password = $("loginPassword").value;
+      try {
+        const user = await backendFetch('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+        currentUser = user;
+        saveSession(currentUser);
+        await loadStudentData(currentUser.id);
+        enterApp("dashboard");
+      } catch (error) {
+        showError($("loginError"), error.message.replace(/\n/g, ' ') || 'Email hoặc mật khẩu không đúng.');
+      }
+    }
+
+    async function loginAdmin(e) {
+      e.preventDefault();
+      if ($("adminUsername").value.trim() !== ADMIN_LOGIN.username || $("adminPassword").value !== ADMIN_LOGIN.password) {
+        return showError($("adminError"), "Tên đăng nhập hoặc mật khẩu admin không đúng.");
+      }
+      currentUser = { id: "admin", full_name: "Admin FTU", student_id: "ADMIN", email: "adminftu", role: "admin" };
+      document.cookie = 'campus_connect_admin=1; Path=/; Max-Age=' + 60 * 60 * 24 * 7;
+      saveSession(currentUser);
+      await loadAdminData();
+      enterApp("admin-data");
+    }
+
+    function showError(el, msg) { el.textContent = msg; el.classList.remove("hidden"); }
+
+    function enterApp(page) {
+      $("publicView").classList.add("hidden");
+      $("appView").classList.remove("hidden");
+      renderShell();
+      navigate(page);
+    }
+
+    async function logout() {
+      try {
+        await backendFetch('/auth/logout', { method: 'POST' });
+      } catch (err) {
+        console.warn('Logout failed:', err.message);
+      }
+      document.cookie = 'campus_connect_admin=; Path=/; Max-Age=0';
+      clearSavedSession();
+      currentUser = null;
+      closeModal();
+      renderPublic("login");
+    }
+
+    function renderShell() {
+      const studentNav = [
+        ["dashboard", "fa-chart-simple", "Dashboard"],
+        ["events", "fa-calendar-days", "Hoạt động"],
+        ["history", "fa-clock-rotate-left", "Lịch sử điểm"],
+        ["schedule", "fa-table-cells", "Thời khóa biểu"],
+        ["forum", "fa-comments", "Diễn đàn"],
+        ["profile", "fa-user", "Hồ sơ"]
+      ];
+      const adminNav = [
+        ["admin-data", "fa-users-viewfinder", "Dữ liệu sinh viên"],
+        ["admin-students", "fa-user-graduate", "Sinh viên"],
+        ["admin-events", "fa-calendar-plus", "Đăng sự kiện"],
+        ["admin-stats", "fa-chart-pie", "Thống kê"]
+      ];
+      const nav = currentUser.role === "admin" ? adminNav : studentNav;
+      $("sideNav").innerHTML = nav.map(n => navButton(n)).join("");
+      $("bottomNav").innerHTML = nav.slice(0, 5).map(n => `<button onclick="navigate('${n[0]}')" class="py-2 text-xs ${currentPage === n[0] ? "text-[#C8102E] font-bold" : "text-gray-500"}"><i class="fa-solid ${n[1]} block text-lg mb-1"></i>${n[2]}</button>`).join("");
+      $("sideUser").innerHTML = `
+        <div class="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
+          <div class="w-10 h-10 rounded-lg bg-[#C8102E] text-white flex items-center justify-center font-bold">${currentUser.role === "admin" ? "AD" : initials(currentUser.full_name)}</div>
+          <div class="min-w-0">
+            <div class="font-bold truncate">${currentUser.full_name}</div>
+            <div class="text-xs text-gray-500 truncate">${currentUser.role === "admin" ? "Quản trị viên" : currentUser.student_id}</div>
+          </div>
+        </div>`;
+    }
+
+    function navButton(n) {
+      return `<button onclick="navigate('${n[0]}')" class="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-left ${currentPage === n[0] ? "nav-active" : "text-gray-600 hover:bg-gray-50"}"><i class="fa-solid ${n[1]} w-5"></i>${n[2]}</button>`;
+    }
+
+    async function navigate(page) {
+      currentPage = page;
+      renderShell();
+      const titles = {
+        dashboard: ["Dashboard", "Tổng quan điểm rèn luyện"],
+        events: ["Hoạt động", "Tìm và đăng ký hoạt động ngoại khóa"],
+        history: ["Lịch sử điểm", "Theo dõi mọi thay đổi điểm"],
+        profile: ["Hồ sơ", "Thông tin tài khoản sinh viên"],
+        schedule: ["Thời khóa biểu", "Lịch sự kiện bạn đã đăng ký"],
+        forum: ["Diễn đàn", "Hỏi đáp và trao đổi trong cộng đồng"],
+        "admin-data": ["Dữ liệu sinh viên", "Tổng hợp sinh viên đăng ký theo từng tiêu chí"],
+        "admin-students": ["Danh sách sinh viên", "Quản lý tài khoản và theo dõi điểm rèn luyện"],
+        "admin-events": ["Đăng sự kiện", "Thêm, sửa, xóa hoạt động hiển thị cho sinh viên"],
+        "admin-stats": ["Thống kê", "Số liệu demo của hệ thống"]
+      };
+      $("pageTitle").textContent = titles[page][0];
+      $("pageSubtitle").textContent = titles[page][1];
+      const renderers = { dashboard, events, history, profile, schedule, forum, "admin-data": adminData, "admin-students": adminStudents, "admin-events": adminEvents, "admin-stats": adminStats };
+      if (page === 'forum') {
+        await refreshForumData();
+        startForumPolling();
+      } else {
+        stopForumPolling();
+      }
+      await renderers[page]();
+    }
+
+    function scoresFor(userId) {
+      const rows = state.score_transactions.filter(t => t.student_id === userId);
+      const byCriterion = {};
+      DB.conduct_criteria.forEach(c => byCriterion[c.id] = 0);
+      rows.forEach(t => byCriterion[t.criterion_id] += t.points);
+      const groups = DB.conduct_categories.map(cat => {
+        const criteria = DB.conduct_criteria.filter(c => c.category_id === cat.id);
+        const raw = criteria.reduce((sum, c) => sum + Math.min(Math.max(byCriterion[c.id] || 0, 0), c.max_score), 0);
+        return { ...cat, score: Math.min(raw, cat.max_score) };
+      });
+      return { groups, total: groups.reduce((s, g) => s + g.score, 0), byCriterion };
+    }
+
+    function dashboard() {
+      const s = scoresFor(currentUser.id);
+      const [rank, rankClass] = scoreRank(s.total);
+      const weakest = [...s.groups].sort((a,b) => (b.max_score-b.score) - (a.max_score-a.score))[0];
+      const suggested = state.events.filter(e => categoryByCriterion(e.criterion_id).id === weakest.id).slice(0, 3);
+      const upcoming = registrationsFor(currentUser.id).filter(r => r.status !== "cancelled").map(r => eventById(r.event_id)).filter(Boolean).sort((a,b) => new Date(a.event_date)-new Date(b.event_date)).slice(0,3);
+      $("content").innerHTML = `
+        <section class="grid lg:grid-cols-[1.1fr_.9fr] gap-6">
+          <div class="card p-6">
+            <p class="text-gray-500">Xin chào,</p>
+            <h2 class="text-3xl font-extrabold mt-1">${currentUser.full_name}</h2>
+            <div class="mt-8 flex items-end gap-3">
+              <div class="text-6xl font-extrabold text-[#C8102E]">${s.total}</div><div class="pb-2 text-gray-500 font-semibold">/ 100 điểm</div>
+            </div>
+            <div class="mt-4 h-3 rounded-full bg-gray-100 overflow-hidden"><div class="h-full bg-[#C8102E]" style="width:${s.total}%"></div></div>
+            <span class="badge mt-4 ${rankClass}">Xếp loại: ${rank}</span>
+          </div>
+          <div class="card p-6">
+            <h3 class="font-bold text-lg">Hoạt động sắp tới đã đăng ký</h3>
+            <div class="mt-4 space-y-3">${upcoming.length ? upcoming.map(eventMini).join("") : empty("Bạn chưa đăng ký hoạt động nào.")}</div>
+          </div>
+        </section>
+        <h3 class="mt-8 mb-4 text-xl font-bold">Điểm theo nhóm</h3>
+        <section class="grid sm:grid-cols-2 xl:grid-cols-5 gap-4">${s.groups.map(scoreCard).join("")}</section>
+        <h3 class="mt-8 mb-4 text-xl font-bold">Hoạt động phù hợp với bạn</h3>
+        <section class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">${suggested.map(eventCard).join("")}</section>`;
+    }
+
+    function scoreCard(g) {
+      const pct = Math.round(g.score / g.max_score * 100);
+      return `<div class="card p-5">
+        <div class="flex justify-between gap-3"><div class="font-bold" style="color:${g.color}">${g.code}. ${g.name}</div><div class="font-extrabold">${g.score}/${g.max_score}</div></div>
+        <div class="mt-5 h-2 bg-gray-100 rounded-full overflow-hidden"><div class="h-full rounded-full" style="background:${g.color};width:${pct}%"></div></div>
+      </div>`;
+    }
+
+    function eventMini(e) {
+      return `<button onclick="showEvent('${e.id}')" class="w-full text-left border border-gray-200 rounded-lg p-3 hover:bg-gray-50">
+        <div class="font-bold">${e.title}</div><div class="text-sm text-gray-500 mt-1">${formatDateTime(e.event_date)} • ${e.location}</div>
+      </button>`;
+    }
+
+    function events() {
+      $("content").innerHTML = `
+        <div class="card p-4 mb-5 grid md:grid-cols-[1fr_180px_180px] gap-3">
+          <input id="eventSearch" oninput="renderEventList()" class="input" placeholder="Tìm kiếm hoạt động...">
+          <select id="eventGroup" onchange="renderEventList()" class="input"><option value="">Tất cả nhóm</option>${DB.conduct_categories.map(c => `<option value="${c.id}">Nhóm ${c.code}</option>`).join("")}</select>
+          <select id="eventStatus" onchange="renderEventList()" class="input"><option value="">Tất cả trạng thái</option><option value="open">Chưa đăng ký</option><option value="registered">Đã đăng ký</option><option value="checked_in">Đã check-in</option></select>
+        </div>
+        <div id="eventList" class="grid md:grid-cols-2 xl:grid-cols-3 gap-4"></div>`;
+      renderEventList();
+    }
+
+    function renderEventList() {
+      const q = ($("eventSearch")?.value || "").toLowerCase();
+      const group = $("eventGroup")?.value;
+      const status = $("eventStatus")?.value;
+      let list = [...state.events].sort((a,b) => new Date(a.event_date)-new Date(b.event_date));
+      list = list.filter(e => e.title.toLowerCase().includes(q));
+      if (group) list = list.filter(e => categoryByCriterion(e.criterion_id).id == group);
+      if (status) list = list.filter(e => registrationStatus(e.id) === status);
+      $("eventList").innerHTML = list.length ? list.map(eventCard).join("") : empty("Không có hoạt động phù hợp.");
+    }
+
+    function eventCard(e) {
+      const c = criterion(e.criterion_id), cat = categoryByCriterion(e.criterion_id), status = registrationStatus(e.id);
+      const registered = state.event_registrations.filter(r => r.event_id === e.id && r.status !== "cancelled").length;
+      return `<article class="card p-5 border-l-4 hover:shadow-lg transition cursor-pointer" style="border-left-color:${cat.color}" onclick="showEvent('${e.id}')">
+        <div class="flex justify-between gap-3">
+          <h3 class="font-bold text-lg leading-6">${e.title}</h3>
+          <span class="text-green-700 font-extrabold whitespace-nowrap">+${e.score_awarded}</span>
+        </div>
+        <div class="mt-4 text-sm text-gray-600 space-y-1">
+          <div><i class="fa-regular fa-clock w-5"></i>${formatDateTime(e.event_date)}</div>
+          <div><i class="fa-solid fa-hourglass-half w-5"></i>Hạn đăng ký: ${formatDateTime(e.registration_deadline)}</div>
+          <div><i class="fa-solid fa-location-dot w-5"></i>${e.location}</div>
+        </div>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <span class="badge" style="background:${cat.color}18;color:${cat.color}">Mục ${c.code}</span>
+          <span class="badge bg-gray-100 text-gray-600">${registered}/${e.capacity || "∞"} đăng ký</span>
+          ${statusBadge(status, e)}
+        </div>
+      </article>`;
+    }
+
+    function registrationsFor(userId) { return state.event_registrations.filter(r => r.student_id === userId); }
+    function registrationForEvent(eventId) { return state.event_registrations.find(r => r.student_id === currentUser.id && r.event_id === eventId && r.status !== "cancelled"); }
+    function registrationStatus(eventId) { const r = registrationForEvent(eventId); return r ? r.status : "open"; }
+    function eventHasStarted(e) { return new Date() >= new Date(e.event_date); }
+    function statusBadge(status, e) {
+      if (status === "checked_in") return `<span class="badge bg-green-50 text-green-700">Đã check-in</span>`;
+      if (status === "registered") return `<span class="badge bg-blue-50 text-blue-700">Đã đăng ký</span>`;
+      if (eventHasStarted(e)) return `<span class="badge bg-amber-50 text-amber-700">Đã diễn ra</span>`;
+      return `<span class="badge bg-gray-100 text-gray-600">Chưa đăng ký</span>`;
+    }
+
+    function showEvent(id) {
+      const e = eventById(id), c = criterion(e.criterion_id), cat = categoryByCriterion(e.criterion_id);
+      const r = currentUser.role === "student" ? registrationForEvent(id) : null;
+      const registered = state.event_registrations.filter(x => x.event_id === id && x.status !== "cancelled").length;
+      let action = "";
+      if (currentUser.role === "student") {
+        if (!r) {
+          if (e.registration_deadline && new Date() > new Date(e.registration_deadline)) {
+            action = `<div class="p-4 bg-red-50 text-red-700 rounded-lg font-bold text-center">Đã quá hạn đăng ký. Bạn không thể đăng ký hoạt động này.</div>`;
+          } else {
+            action = `<button onclick="registerEvent('${id}')" class="btn btn-primary w-full">Đăng ký tham gia</button>`;
+          }
+        } else if (r.status === "checked_in") action = `<div class="p-4 bg-green-50 text-green-700 rounded-lg font-bold text-center">Đã check-in — +${e.score_awarded} điểm vào mục ${c.code}</div>`;
+        else if (eventHasStarted(e)) action = `<button onclick="checkInEvent('${id}')" class="btn btn-primary w-full">Check-in ngay</button><button onclick="cancelRegistration('${id}')" class="btn btn-danger w-full mt-2">Hủy đăng ký</button>`;
+        else action = `<div class="p-4 bg-blue-50 text-blue-700 rounded-lg font-bold text-center mb-2">Sự kiện chưa bắt đầu. Bạn chỉ có thể check-in khi hoạt động đã đến giờ.</div><button onclick="cancelRegistration('${id}')" class="btn btn-danger w-full">Hủy đăng ký</button>`;
+      }
+      $("modalBody").innerHTML = `
+        <div class="p-6 border-b flex justify-between gap-4">
+          <div><span class="badge" style="background:${cat.color}18;color:${cat.color}">Nhóm ${cat.code} — ${cat.name}</span><h2 class="text-2xl font-extrabold mt-3">${e.title}</h2></div>
+          <button onclick="closeModal()" class="text-gray-400 hover:text-gray-700 text-2xl"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="p-6 space-y-5">
+          <div class="grid sm:grid-cols-4 gap-3">
+            <div class="card p-4 shadow-none"><div class="text-xs text-gray-500">Thời gian</div><div class="font-bold mt-1">${formatDateTime(e.event_date)}</div></div>
+            <div class="card p-4 shadow-none"><div class="text-xs text-gray-500">Hạn đăng ký</div><div class="font-bold mt-1">${formatDateTime(e.registration_deadline)}</div></div>
+            <div class="card p-4 shadow-none"><div class="text-xs text-gray-500">Địa điểm</div><div class="font-bold mt-1">${e.location}</div></div>
+            <div class="card p-4 shadow-none"><div class="text-xs text-gray-500">Số lượng</div><div class="font-bold mt-1">${registered}/${e.capacity || "∞"}</div></div>
+          </div>
+          <div><h3 class="font-bold mb-2">Mô tả</h3><p class="text-gray-600">${e.description || "Chưa có mô tả."}</p></div>
+          <div class="p-4 rounded-lg bg-red-50 text-[#C8102E] font-bold">+${e.score_awarded} điểm vào Mục ${c.code} — ${c.name}</div>
+          ${action}
+        </div>`;
+      $("modal").classList.remove("hidden");
+      $("modal").classList.add("flex");
+    }
+
+    function closeModal() { $("modal").classList.add("hidden"); $("modal").classList.remove("flex"); }
+
+    async function registerEvent(id) {
+      const e = eventById(id);
+      const count = state.event_registrations.filter(r => r.event_id === id && r.status !== "cancelled").length;
+      if (e.capacity && count >= e.capacity) return toast("Hoạt động đã đủ số lượng.", "error");
+      if (e.registration_deadline && new Date() > new Date(e.registration_deadline)) return toast("Đã quá hạn đăng ký cho hoạt động này.", "error");
+      try {
+        await backendFetch('/registrations', { method: 'POST', body: JSON.stringify({ student_id: currentUser.id, event_id: id }) });
+        await loadStudentData(currentUser.id);
+        toast("Đăng ký hoạt động thành công.");
+        closeModal();
+        navigate(currentPage);
+      } catch (error) {
+        toast(error.message.replace(/\n/g, ' ') || 'Đăng ký thất bại.', 'error');
+      }
+    }
+
+    async function cancelRegistration(id) {
+      const r = registrationForEvent(id);
+      if (!r) return;
+      try {
+        await backendFetch(`/registrations/${r.id}`, { method: 'PUT', body: JSON.stringify({ status: 'cancelled' }) });
+        await loadStudentData(currentUser.id);
+        toast("Đã hủy đăng ký.", "info");
+        closeModal();
+        navigate(currentPage);
+      } catch (error) {
+        toast(error.message.replace(/\n/g, ' ') || 'Hủy đăng ký thất bại.', 'error');
+      }
+    }
+
+    async function checkInEvent(id) {
+      const r = registrationForEvent(id);
+      const e = eventById(id);
+      if (!r) return;
+      try {
+        await backendFetch(`/registrations/${r.id}`, { method: 'PUT', body: JSON.stringify({ status: 'checked_in' }) });
+        await Promise.all([loadStudentData(currentUser.id)]);
+        toast(`Check-in thành công! +${e.score_awarded} điểm vào mục ${criterion(e.criterion_id).code}`);
+        closeModal();
+        navigate(currentPage);
+      } catch (error) {
+        toast(error.message.replace(/\n/g, ' ') || 'Check-in thất bại.', 'error');
+      }
+    }
+
+    function history() {
+      const rows = state.score_transactions.filter(t => t.student_id === currentUser.id).sort((a,b) => new Date(b.created_at)-new Date(a.created_at));
+      $("content").innerHTML = `
+        <div class="card overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[760px] text-sm">
+              <thead class="bg-gray-50 text-gray-600"><tr>
+                <th class="text-left p-4">Thông tin chi tiết</th><th class="text-left p-4">Thời gian</th><th class="text-left p-4">Hoạt động / Ghi chú</th><th class="text-left p-4">Tiêu chí</th><th class="text-right p-4">Điểm</th>
+              </tr></thead>
+              <tbody class="divide-y">${rows.map(t => {
+                const e = t.source_id ? eventById(t.source_id) : null, c = criterion(t.criterion_id);
+                return `<tr class="hover:bg-gray-50">
+                  <td class="p-4">${e ? `<button onclick="showEvent('${e.id}')" class="w-9 h-9 rounded border border-red-200 bg-red-50 text-[#C8102E]"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>` : `<span class="text-gray-400">—</span>`}</td>
+                  <td class="p-4">${formatDateTime(t.created_at)}</td><td class="p-4 font-medium">${t.note}</td><td class="p-4">${c.code}</td>
+                  <td class="p-4 text-right font-extrabold ${t.points >= 0 ? "text-green-600" : "text-red-600"}">${t.points > 0 ? "+" : ""}${t.points}</td>
+                </tr>`;
+              }).join("")}</tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
+    function profile() {
+      const s = scoresFor(currentUser.id), [rank, rankClass] = scoreRank(s.total);
+      $("content").innerHTML = `
+        <section class="max-w-3xl">
+          <div class="card p-6 flex items-center gap-5">
+            <div class="w-20 h-20 rounded-xl bg-[#C8102E] text-white flex items-center justify-center text-2xl font-extrabold">${initials(currentUser.full_name)}</div>
+            <div><h2 class="text-2xl font-extrabold">${currentUser.full_name}</h2><p class="text-gray-500">${currentUser.email}</p></div>
+          </div>
+          <div class="grid md:grid-cols-2 gap-4 mt-5">
+            ${profileRow("Họ và tên", currentUser.full_name)}
+            ${profileRow("Mã số sinh viên", currentUser.student_id)}
+            ${profileRow("Email", currentUser.email)}
+            ${profileRow("Điểm rèn luyện đã tích lũy", s.total + "/100")}
+            ${profileRow("Đánh giá xếp loại", `<span class="badge ${rankClass}">${rank}</span>`)}
+            ${profileRow("Ngày tham gia hệ thống", currentUser.created_at)}
+          </div>
+        </section>`;
+    }
+    function profileRow(label, value) { return `<div class="card p-5"><div class="text-sm text-gray-500">${label}</div><div class="font-bold mt-1">${value}</div></div>`; }
+
+    function schedule() {
+      const registered = registrationsFor(currentUser.id).filter(r => r.status !== "cancelled").map(r => eventById(r.event_id)).filter(Boolean).sort((a,b) => new Date(a.event_date)-new Date(b.event_date));
+      $("content").innerHTML = `
+        <div class="grid lg:grid-cols-[320px_1fr] gap-6">
+          <div class="card p-5">
+            <h3 class="font-bold text-lg">Tháng 06/2026</h3>
+            <div class="grid grid-cols-7 gap-1 mt-4 text-center text-sm">
+              ${["T2","T3","T4","T5","T6","T7","CN"].map(d => `<div class="text-gray-500 font-bold p-2">${d}</div>`).join("")}
+              ${calendarDays(2026,5,registered)}
+            </div>
+          </div>
+          <div class="card p-5"><h3 class="font-bold text-lg">Sự kiện đã đăng ký</h3><div class="mt-4 space-y-3">${registered.length ? registered.map(eventMini).join("") : empty("Chưa có sự kiện trong thời khóa biểu.")}</div></div>
+        </div>`;
+    }
+
+    function calendarDays(year, monthIndex, events) {
+      const first = new Date(year, monthIndex, 1);
+      const blanks = (first.getDay() + 6) % 7;
+      const days = new Date(year, monthIndex + 1, 0).getDate();
+      let html = Array(blanks).fill(`<div></div>`).join("");
+      for (let d = 1; d <= days; d++) {
+        const iso = `${year}-${String(monthIndex+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+        const has = events.some(e => dateOnly(e.event_date) === iso);
+        const today = iso === todayISO;
+        html += `<div class="p-2 rounded-lg font-semibold ${has ? "bg-red-50 text-[#C8102E] border border-red-200" : today ? "bg-gray-900 text-white" : "bg-gray-50"}">${d}${has ? `<div class="w-1.5 h-1.5 bg-[#C8102E] rounded-full mx-auto mt-1"></div>` : ""}</div>`;
+      }
+      return html;
+    }
+
+    async function refreshForumData() {
+      if (!backendReady) return;
+      const [forumPosts, profiles] = await Promise.all([
+        backendFetch('/forum_posts'),
+        backendFetch('/profiles')
+      ]);
+      state.forum_posts = forumPosts;
+      state.profiles = profiles;
+    }
+
+    function startForumPolling() {
+      if (forumPollInterval) return;
+      forumPollInterval = setInterval(async () => {
+        if (currentPage !== 'forum' || forumInputFocused) return;
+        try {
+          await refreshForumData();
+          renderForumPosts();
+        } catch (err) {
+          console.warn('Forum polling error:', err.message);
+        }
+      }, 10000);
+    }
+
+    function stopForumPolling() {
+      if (!forumPollInterval) return;
+      clearInterval(forumPollInterval);
+      forumPollInterval = null;
+    }
+
+    function forum() {
+      $("content").innerHTML = `
+        <form onsubmit="createPost(event)" class="card p-5 mb-5">
+          <div id="postError" class="alert alert-error mb-4 hidden"></div>
+          <textarea id="postContent" class="input min-h-28" required placeholder="Đăng câu hỏi của bạn..."></textarea>
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <label class="flex items-center gap-2 text-sm font-semibold"><input id="postAnon" type="checkbox" class="w-4 h-4"> Đăng ẩn danh</label>
+            <button class="btn btn-primary"><i class="fa-solid fa-paper-plane mr-2"></i>Đăng câu hỏi</button>
+          </div>
+        </form>
+        <div id="forumError" class="alert alert-error mb-4 hidden"></div>
+        <div id="forumPostList" class="space-y-4"></div>`;
+      renderForumPosts();
+    }
+
+    function renderForumPosts() {
+      const postList = $("forumPostList");
+      if (!postList) return;
+      postList.innerHTML = state.forum_posts.slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).map(postCard).join("");
+    }
+
+    function postCard(p) {
+      const author = p.anonymous ? "Ẩn danh" : (profileById(p.author_id)?.full_name || "Sinh viên");
+      const liked = p.likes.includes(currentUser.id);
+      const draftValue = escapeHtml(state.commentDrafts[p.id] || '');
+      return `<article class="card p-5">
+        <div class="flex justify-between gap-3"><div><div class="font-bold">${author}</div><div class="text-xs text-gray-500">${formatDateTime(p.created_at)}</div></div>${p.anonymous ? `<span class="badge bg-gray-100 text-gray-600">Ẩn danh</span>` : ""}</div>
+        <p class="mt-4 whitespace-pre-wrap">${escapeHtml(p.content)}</p>
+        <div class="mt-4 flex gap-2 border-t pt-3">
+          <button onclick="toggleLike('${p.id}')" class="btn btn-secondary !min-h-10 !py-2 ${liked ? "text-[#C8102E]" : ""}"><i class="fa-solid fa-heart mr-2"></i>${p.likes.length}</button>
+          <button onclick="focusComment('${p.id}')" class="btn btn-secondary !min-h-10 !py-2"><i class="fa-solid fa-comment mr-2"></i>${p.comments.length}</button>
+        </div>
+        <div class="mt-3 space-y-2">${p.comments.map(c => {
+          const authorName = profileById(c.author_id)?.full_name || "Sinh viên";
+          const ownComment = c.author_id === currentUser.id;
+          return `<div class="bg-gray-50 rounded-lg p-3 text-sm whitespace-pre-wrap">
+            <div class="flex items-start justify-between gap-3">
+              <div><b>${escapeHtml(authorName)}:</b> ${escapeHtml(c.content)}</div>
+              ${ownComment ? `<div class="flex gap-2"><button type="button" onclick="editComment('${p.id}','${c.id}')" class="btn btn-ghost !px-2 !py-1 text-xs">Sửa</button><button type="button" onclick="deleteComment('${p.id}','${c.id}')" class="btn btn-danger !px-2 !py-1 text-xs">Xóa</button></div>` : ``}
+            </div>
+          </div>`;
+        }).join("")}</div>
+        <form onsubmit="addComment(event,'${p.id}')" class="mt-3 space-y-2">
+          <div class="flex flex-wrap gap-2">
+            ${['😀','😍','👍','🔥','🎉','😢'].map(emoji => `<button type="button" onclick="insertEmoji('${p.id}','${emoji}')" class="btn btn-ghost !px-3 !py-2">${emoji}</button>`).join('')}
+          </div>
+          <textarea id="comment-${p.id}" rows="2" maxlength="2000" class="input min-h-16" placeholder="Viết bình luận... (tối đa 2000 ký tự)" oninput="updateCommentDraft('${p.id}', this.value)" onfocus="forumInputFocused = true" onblur="forumInputFocused = false">${draftValue}</textarea>
+          <button class="btn btn-primary">Gửi</button>
+        </form>
+      </article>`;
+    }
+    async function createPost(e) {
+      e.preventDefault();
+      const content = $("postContent").value.trim();
+      const anonymous = $("postAnon").checked;
+      if (!content) return;
+      try {
+        await backendFetch('/forum_posts', {
+          method: 'POST',
+          body: JSON.stringify({ author_id: currentUser.id, anonymous, content })
+        });
+        $("postContent").value = '';
+        $("postAnon").checked = false;
+        state.forum_posts = await backendFetch('/forum_posts');
+        navigate("forum");
+        toast("Đã đăng câu hỏi.");
+      } catch (error) {
+        showError($("postError"), error.message);
+      }
+    }
+
+    async function toggleLike(id) {
+      try {
+        const updatedPost = await backendFetch(`/forum_posts/${id}/like`, {
+          method: 'PUT',
+          body: JSON.stringify({ user_id: currentUser.id })
+        });
+        const idx = state.forum_posts.findIndex(p => p.id === id);
+        if (idx >= 0) state.forum_posts[idx] = updatedPost;
+        navigate("forum");
+      } catch (error) {
+        showError($("forumError"), error.message);
+      }
+    }
+
+    function focusComment(id) { setTimeout(() => $(`comment-${id}`)?.focus(), 0); }
+    function updateCommentDraft(postId, value) { state.commentDrafts[postId] = value; }
+    function insertEmoji(postId, emoji) {
+      const input = $(`comment-${postId}`);
+      if (!input) return;
+      const start = input.selectionStart || 0;
+      const end = input.selectionEnd || 0;
+      input.value = input.value.slice(0, start) + emoji + input.value.slice(end);
+      input.focus();
+      const cursor = start + emoji.length;
+      input.setSelectionRange(cursor, cursor);
+      updateCommentDraft(postId, input.value);
+    }
+
+    async function addComment(e, id) {
+      e.preventDefault();
+      const input = $(`comment-${id}`);
+      const content = input.value.trim();
+      if (!content) return;
+      try {
+        const updatedPost = await backendFetch(`/forum_posts/${id}/comments`, {
+          method: 'POST',
+          body: JSON.stringify({ author_id: currentUser.id, content })
+        });
+        state.commentDrafts[id] = '';
+        input.value = '';
+        const idx = state.forum_posts.findIndex(p => p.id === id);
+        if (idx >= 0) state.forum_posts[idx] = updatedPost;
+        renderForumPosts();
+      } catch (error) {
+        showError($("forumError"), error.message);
+      }
+    }
+
+    async function editComment(postId, commentId) {
+      const post = state.forum_posts.find(p => p.id === postId);
+      if (!post) return;
+      const comment = post.comments.find(c => c.id === commentId);
+      if (!comment) return;
+      if (comment.author_id !== currentUser.id) return toast('Bạn không thể sửa bình luận này.', 'error');
+      const updatedContent = prompt('Chỉnh sửa bình luận', comment.content);
+      if (updatedContent === null) return;
+      const content = updatedContent.trim();
+      if (!content) return toast('Nội dung bình luận không được để trống.', 'error');
+      try {
+        const updatedPost = await backendFetch(`/forum_posts/${postId}/comments/${commentId}`, {
+          method: 'PUT',
+          body: JSON.stringify({ author_id: currentUser.id, content })
+        });
+        const idx = state.forum_posts.findIndex(p => p.id === postId);
+        if (idx >= 0) state.forum_posts[idx] = updatedPost;
+        renderForumPosts();
+        toast('Đã cập nhật bình luận.');
+      } catch (error) {
+        showError($("forumError"), error.message);
+      }
+    }
+
+    async function deleteComment(postId, commentId) {
+      if (!confirm('Bạn có chắc muốn xóa bình luận này?')) return;
+      try {
+        const updatedPost = await backendFetch(`/forum_posts/${postId}/comments/${commentId}`, {
+          method: 'DELETE',
+          body: JSON.stringify({ author_id: currentUser.id })
+        });
+        const idx = state.forum_posts.findIndex(p => p.id === postId);
+        if (idx >= 0) state.forum_posts[idx] = updatedPost;
+        renderForumPosts();
+        toast('Đã xóa bình luận.');
+      } catch (error) {
+        showError($("forumError"), error.message);
+      }
+    }
+
+    function adminData() {
+      const rows = DB.conduct_criteria.filter(c => c.input_type === "activity").map(c => {
+        const evs = state.events.filter(e => e.criterion_id === c.id);
+        const regs = evs.flatMap(e => state.event_registrations.filter(r => r.event_id === e.id && r.status !== "cancelled").map(r => ({ event: e, reg: r, student: profileById(r.student_id) })));
+        return `<div class="card p-5">
+          <div class="flex justify-between gap-3 flex-wrap"><h3 class="font-extrabold">Mục ${c.code} — ${c.name}</h3><span class="badge bg-red-50 text-[#C8102E]">${regs.length} lượt đăng ký</span></div>
+          <div class="mt-4 overflow-x-auto"><table class="w-full min-w-[640px] text-sm"><thead class="bg-gray-50"><tr><th class="text-left p-3">Sự kiện</th><th class="text-left p-3">Họ và tên</th><th class="text-left p-3">Mã SV</th><th class="text-left p-3">Email</th><th class="text-left p-3">Trạng thái</th></tr></thead>
+          <tbody class="divide-y">${regs.length ? regs.map(x => `<tr><td class="p-3 font-medium">${x.event.title}</td><td class="p-3">${x.student?.full_name || ""}</td><td class="p-3">${x.student?.student_id || ""}</td><td class="p-3">${x.student?.email || ""}</td><td class="p-3">${x.reg.status}</td></tr>`).join("") : `<tr><td class="p-3 text-gray-500" colspan="5">Chưa có sinh viên đăng ký.</td></tr>`}</tbody></table></div>
+        </div>`;
+      }).join("");
+      $("content").innerHTML = `<div class="space-y-4">${rows}</div>`;
+    }
+
+    function adminStudents() {
+      const sorted = state.profiles.slice().sort((a, b) => a.full_name.localeCompare(b.full_name));
+      $("content").innerHTML = `
+        <div class="card p-5 mb-5">
+          <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div>
+              <h3 class="font-bold text-xl">Danh sách sinh viên</h3>
+              <p class="text-sm text-gray-500">Theo dõi hồ sơ, điểm rèn luyện và số lượng hoạt động đăng ký.</p>
+            </div>
+            <input id="studentSearch" oninput="renderStudentTable()" class="input max-w-sm" placeholder="Tìm theo tên, mã số hoặc email...">
+          </div>
+        </div>
+        <div class="card overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[840px] text-sm">
+              <thead class="bg-gray-50 text-gray-600"><tr>
+                <th class="text-left p-4">Họ và tên</th>
+                <th class="text-left p-4">Mã SV</th>
+                <th class="text-left p-4">Email</th>
+                <th class="text-left p-4">Vai trò</th>
+                <th class="text-left p-4">Điểm</th>
+                <th class="text-left p-4">Hoạt động đăng ký</th>
+              </tr></thead>
+              <tbody id="studentTableBody" class="divide-y">${sorted.map(studentRow).join("")}</tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
+    function renderStudentTable() {
+      const query = ($("studentSearch")?.value || "").trim().toLowerCase();
+      const filtered = state.profiles
+        .filter(p => !query || `${p.full_name} ${p.student_id} ${p.email}`.toLowerCase().includes(query))
+        .sort((a, b) => a.full_name.localeCompare(b.full_name));
+      $("studentTableBody").innerHTML = filtered.length
+        ? filtered.map(studentRow).join("")
+        : `<tr><td class="p-4 text-gray-500" colspan="6">Không tìm thấy sinh viên phù hợp.</td></tr>`;
+    }
+
+    function studentRow(p) {
+      const score = scoresFor(p.id).total;
+      const registered = state.event_registrations.filter(r => r.student_id === p.id && r.status !== "cancelled").length;
+      return `<tr class="hover:bg-gray-50">
+        <td class="p-4 font-medium">${escapeHtml(p.full_name)}</td>
+        <td class="p-4">${escapeHtml(p.student_id)}</td>
+        <td class="p-4">${escapeHtml(p.email)}</td>
+        <td class="p-4">${escapeHtml(p.role || "student")}</td>
+        <td class="p-4">${score}</td>
+        <td class="p-4">${registered}</td>
+      </tr>`;
+    }
+
+    function adminEvents() {
+      $("content").innerHTML = `
+        <div class="grid xl:grid-cols-[420px_1fr] gap-6">
+          <form onsubmit="saveEventAdmin(event)" class="card p-5 space-y-4">
+            <input type="hidden" id="adminEventId">
+            <h3 id="eventFormTitle" class="text-xl font-extrabold">Tạo hoạt động mới</h3>
+            <label class="block text-sm font-semibold">Tên sự kiện<input id="eventTitle" class="input mt-1" required></label>
+            <label class="block text-sm font-semibold">Mô tả<textarea id="eventDesc" class="input mt-1 min-h-24"></textarea></label>
+            <label class="block text-sm font-semibold">Thời gian<input id="eventDate" class="input mt-1" required type="datetime-local"></label>
+            <label class="block text-sm font-semibold">Hạn đăng ký<input id="eventDeadline" class="input mt-1" required type="datetime-local"></label>
+            <label class="block text-sm font-semibold">Địa điểm<input id="eventLocation" class="input mt-1" required></label>
+            <label class="block text-sm font-semibold">Tiêu chí<select id="eventCriterion" class="input mt-1" required>${DB.conduct_criteria.filter(c => c.input_type === "activity").map(c => `<option value="${c.id}">${c.code} — ${c.name}</option>`).join("")}</select></label>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="block text-sm font-semibold">Cộng điểm<input id="eventScore" class="input mt-1" required type="number" min="1"></label>
+              <label class="block text-sm font-semibold">Sức chứa<input id="eventCapacity" class="input mt-1" type="number" min="1" placeholder="Trống = ∞"></label>
+            </div>
+            <div class="flex gap-2"><button class="btn btn-primary flex-1">Lưu sự kiện</button><button type="button" onclick="resetEventForm()" class="btn btn-secondary">Làm mới</button></div>
+          </form>
+          <div class="card overflow-hidden"><div class="overflow-x-auto"><table class="w-full min-w-[780px] text-sm">
+            <thead class="bg-gray-50"><tr><th class="text-left p-4">Tên</th><th class="text-left p-4">Thời gian</th><th class="text-left p-4">Hạn đăng ký</th><th class="text-left p-4">Tiêu chí</th><th class="text-left p-4">Điểm</th><th class="text-left p-4">Đăng ký</th><th class="text-right p-4">Hành động</th></tr></thead>
+            <tbody class="divide-y">${state.events.map(e => `<tr><td class="p-4 font-bold">${e.title}</td><td class="p-4">${formatDateTime(e.event_date)}</td><td class="p-4">${formatDateTime(e.registration_deadline)}</td><td class="p-4">${criterion(e.criterion_id).code}</td><td class="p-4">+${e.score_awarded}</td><td class="p-4">${state.event_registrations.filter(r => r.event_id === e.id && r.status !== "cancelled").length}</td><td class="p-4 text-right"><button onclick="editEventAdmin('${e.id}')" class="btn btn-secondary !min-h-9 !py-1">Sửa</button> <button onclick="deleteEventAdmin('${e.id}')" class="btn btn-danger !min-h-9 !py-1">Xóa</button></td></tr>`).join("")}</tbody>
+          </table></div></div>
+        </div>`;
+    }
+
+    async function saveEventAdmin(e) {
+      e.preventDefault();
+      const payload = { title: $("eventTitle").value.trim(), description: $("eventDesc").value.trim(), location: $("eventLocation").value.trim(), event_date: $("eventDate").value, registration_deadline: $("eventDeadline").value, criterion_id: Number($("eventCriterion").value), score_awarded: Number($("eventScore").value), capacity: $("eventCapacity").value ? Number($("eventCapacity").value) : null, created_by: "admin" };
+      const id = $("adminEventId").value;
+
+      // Client-side validation: ensure registration deadline is not after event date
+      if (payload.event_date && payload.registration_deadline) {
+        const ed = new Date(payload.event_date);
+        const rd = new Date(payload.registration_deadline);
+        if (isNaN(ed) || isNaN(rd)) {
+          toast('Ngày không hợp lệ.', 'error');
+          return;
+        }
+        if (rd > ed) {
+          toast('Hạn đăng ký phải trước hoặc bằng thời gian tổ chức.', 'error');
+          return;
+        }
+      }
+
+      if (backendReady) {
+        try {
+          if (id) {
+            await backendFetch(`/events/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+          } else {
+            const result = await backendFetch('/events', { method: 'POST', body: JSON.stringify(payload) });
+            payload.id = result.insertedId;
+          }
+        } catch (err) {
+          console.warn('Backend event save failed:', err.message);
+          toast('Lưu sự kiện trên backend thất bại, vẫn lưu offline.', 'error');
+        }
+      }
+
+      if (id) {
+        Object.assign(eventById(id), payload);
+      } else {
+        state.events.push({ id: payload.id || uid(), ...payload });
+      }
+      toast(id ? "Đã cập nhật sự kiện." : "Đã tạo sự kiện mới.");
+      navigate("admin-events");
+    }
+    function editEventAdmin(id) { const e = eventById(id); $("adminEventId").value = e.id; $("eventFormTitle").textContent = "Chỉnh sửa sự kiện"; $("eventTitle").value = e.title; $("eventDesc").value = e.description || ""; $("eventDate").value = e.event_date; $("eventDeadline").value = e.registration_deadline || ""; $("eventLocation").value = e.location; $("eventCriterion").value = e.criterion_id; $("eventScore").value = e.score_awarded; $("eventCapacity").value = e.capacity || ""; window.scrollTo({ top: 0, behavior: "smooth" }); }
+    function resetEventForm() { navigate("admin-events"); }
+    async function deleteEventAdmin(id) {
+      if (!confirm("Xóa sự kiện này khỏi danh sách hoạt động? Database tiêu chí và lịch sử điểm sẽ bị xoá.") ) return;
+      if (backendReady) {
+        try {
+          await backendFetch(`/events/${id}`, { method: 'DELETE' });
+        } catch (err) {
+          console.warn('Backend delete failed:', err.message);
+          toast('Xóa sự kiện trên backend thất bại, vẫn xóa offline.', 'error');
+        }
+      }
+      state.events = state.events.filter(e => e.id !== id);
+      state.event_registrations = state.event_registrations.filter(r => r.event_id !== id);
+      state.score_transactions = state.score_transactions.filter(t => String(t.source_id) !== id);
+      toast("Đã xóa sự kiện.", "info");
+      navigate("admin-events");
+    }
+
+    function adminStats() {
+      const students = state.profiles.length, events = state.events.length;
+      const checkins = state.event_registrations.filter(r => r.status === "checked_in").length;
+      const dist = { "Xuất sắc": 0, "Tốt": 0, "Khá": 0, "Trung bình": 0, "Yếu": 0 };
+      state.profiles.forEach(p => dist[scoreRank(scoresFor(p.id).total)[0]]++);
+      $("content").innerHTML = `
+        <div class="grid md:grid-cols-3 gap-4">${statCard(students, "Sinh viên đã đăng ký")}${statCard(events, "Hoạt động")}${statCard(checkins, "Check-in")}</div>
+        <div class="card p-5 mt-6"><h3 class="font-bold text-lg mb-4">Phân bố xếp loại rèn luyện</h3>${Object.entries(dist).map(([k,v]) => `<div class="mb-3"><div class="flex justify-between text-sm font-semibold"><span>${k}</span><span>${v}</span></div><div class="h-2 bg-gray-100 rounded-full mt-1"><div class="h-full bg-[#C8102E] rounded-full" style="width:${students ? v/students*100 : 0}%"></div></div></div>`).join("")}</div>`;
+    }
+    function statCard(n, label) { return `<div class="card p-6"><div class="text-4xl font-extrabold text-[#C8102E]">${n}</div><div class="text-gray-500 font-semibold mt-1">${label}</div></div>`; }
+    function empty(text) { return `<div class="p-4 bg-gray-50 text-gray-500 rounded-lg">${text}</div>`; }
+
+    renderPublic("login");
+    bootstrapBackend();
+  </script>
+</body>
+</html>
