@@ -470,7 +470,7 @@
             <div class="font-bold truncate">${currentUser.full_name}</div>
             <div class="text-xs text-gray-500 truncate">${currentUser.role === "admin" ? "Quản trị viên" : currentUser.student_id}</div>
           </div>
-        </div>`;
+        </div>` ;
     }
 
     function navButton(n) {
@@ -503,7 +503,7 @@
       }
       await renderers[page]();
     }
-
+xx
     function scoresFor(userId) {
       const rows = state.score_transactions.filter(t => t.student_id === userId);
       const byCriterion = {};
